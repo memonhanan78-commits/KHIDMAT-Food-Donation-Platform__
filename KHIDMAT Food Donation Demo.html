@@ -1,0 +1,107 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>KHIDMAT Food Donation Demo</title>
+<meta name="claude:search" content="A demo food donation website where a donor lists food, a volunteer inspects and delivers it, and a family confirms receipt. Green and white, with a tab for each role. Data stays in the viewer's browser.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{color-scheme:light;--bg:#f3f9f4;--card:#fff;--text:#17251b;--green:#146c43;--on:#fff;--line:#cfe3d4;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#0f1b13;--card:#18281d;--text:#e6f2e9;--green:#6fd39d;--on:#0f1b13;--line:#2f4a38}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#0f1b13;--card:#18281d;--text:#e6f2e9;--green:#6fd39d;--on:#0f1b13;--line:#2f4a38}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.5 system-ui,sans-serif}
+main{max-width:760px;margin:auto;padding:1.25rem}
+h1{color:var(--green);margin:0}
+button,input,select{font:inherit;padding:.55rem .8rem;border-radius:6px;border:1px solid var(--line);background:var(--card);color:var(--text);max-width:100%}
+button{cursor:pointer;border-color:var(--green)}
+button.go,button[aria-pressed=true]{background:var(--green);color:var(--on)}
+.card{background:var(--card);border:1px solid var(--line);border-left:4px solid var(--green);border-radius:6px;padding:1rem;margin:.75rem 0}
+.row{display:flex;flex-wrap:wrap;gap:.5rem;margin:.5rem 0}
+.row input{flex:1 1 12rem}
+small{display:block}
+</style>
+<main>
+<h1>KHIDMAT</h1>
+<p>Share food. Serve neighbours. Pick a role to try the workflow.</p>
+<div class="row" id="tabs"></div>
+<div id="view"></div>
+<p><small>Demo only: no official NGO partnership, and data stays in this browser. Use made-up details. A visual check does not guarantee food safety.</small></p>
+<button id="reset">Reset demo data</button>
+</main>
+<script>
+const fresh = () => ({
+  donations: [{id:1, food:"Chicken biryani", qty:"25 portions", pickup:"12 Garden Road", status:"Available", check:"Pending", req:null}],
+  requests: [{id:1, need:"Dinner for 5 people", address:"House 18, Block 5", status:"Pending"}]
+});
+let data = fresh(), role = "Donor";
+try { data = JSON.parse(localStorage.getItem("khidmat")) || data; } catch (e) {}
+const $ = id => document.getElementById(id);
+const safe = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const save = () => { try { localStorage.setItem("khidmat", JSON.stringify(data)); } catch (e) {} };
+const field = (name, label) => `<input name="${name}" placeholder="${label}" aria-label="${label}" required maxlength="100">`;
+const btn = (act, id, label) => `<button class="go" data-act="${act}" data-id="${id}">${label}</button>`;
+
+function donationCard(d) {
+  const r = data.requests.find(x => x.id === d.req);
+  let actions = "";
+  if (role === "Volunteer") {
+    const waiting = data.requests.filter(x => x.status === "Pending");
+    if (d.status === "Available") actions = waiting.length
+      ? `<select id="s${d.id}" aria-label="Family request">${waiting.map(x => `<option value="${x.id}">${safe(x.need)}</option>`).join("")}</select> ${btn("accept", d.id, "Accept pickup")}`
+      : "<small>No family requests are waiting.</small>";
+    if (d.status === "Assigned") actions = btn("collect", d.id, "Passed inspection, collected") + " " + btn("fail", d.id, "Fail inspection");
+    if (d.status === "Collected") actions = btn("deliver", d.id, "Mark delivered");
+  }
+  return `<div class="card"><b>${safe(d.food)}</b>, ${safe(d.qty)}: <b>${d.status}</b>
+    <small>Pickup: ${safe(d.pickup)}. Safety inspection: ${d.check}</small>
+    ${r && role === "Volunteer" ? `<small>Deliver to: ${safe(r.address)}</small>` : ""}<div class="row">${actions}</div></div>`;
+}
+
+function render() {
+  $("tabs").innerHTML = ["Donor","Volunteer","Family"].map(x => `<button data-role="${x}" aria-pressed="${x === role}">${x}</button>`).join("");
+  let html = `<h2>${role} dashboard</h2>`;
+  if (role === "Donor") html += `<form class="row">${field("food","Food name")}${field("qty","Quantity")}${field("pickup","Pickup location and time")}<button class="go">List food</button></form>`;
+  if (role === "Family") {
+    html += `<form class="row">${field("need","Food needed and household size")}${field("address","Address (made up)")}<button class="go">Submit request</button></form>`;
+    html += data.requests.map(r => {
+      const d = data.donations.find(x => x.req === r.id && x.status !== "Rejected");
+      return `<div class="card"><b>${safe(r.need)}</b>: <b>${r.status}</b><small>${d ? "Food: " + safe(d.food) + " (" + d.status + ")" : "Waiting for a volunteer"}</small>${r.status === "Delivered" ? btn("confirm", r.id, "Confirm food received") : ""}</div>`;
+    }).join("");
+  } else html += data.donations.map(donationCard).join("");
+  $("view").innerHTML = html;
+}
+
+document.addEventListener("click", e => {
+  const b = e.target.closest("button");
+  if (!b) return;
+  if (b.dataset.role) { role = b.dataset.role; return render(); }
+  if (b.id === "reset") { data = fresh(); save(); return render(); }
+  const act = b.dataset.act, id = Number(b.dataset.id);
+  if (!act) return;
+  if (act === "confirm") {
+    data.requests.find(x => x.id === id).status = "Received";
+    data.donations.find(x => x.req === id && x.status === "Delivered").status = "Confirmed";
+  } else {
+    const d = data.donations.find(x => x.id === id);
+    if (act === "accept") {
+      const r = data.requests.find(x => x.id === Number($("s" + id).value));
+      d.req = r.id; d.status = "Assigned"; r.status = "Matched";
+    }
+    const r = data.requests.find(x => x.id === d.req);
+    if (act === "collect") { d.status = "Collected"; d.check = "Passed"; }
+    if (act === "fail") { d.status = "Rejected"; d.check = "Failed"; r.status = "Pending"; }
+    if (act === "deliver") { d.status = r.status = "Delivered"; }
+  }
+  save(); render();
+});
+
+document.addEventListener("submit", e => {
+  e.preventDefault();
+  const v = Object.fromEntries(new FormData(e.target));
+  if (Object.values(v).some(x => !x.trim())) return;
+  if (role === "Donor") data.donations.push({id: data.donations.length + 1, ...v, status:"Available", check:"Pending", req:null});
+  else data.requests.push({id: data.requests.length + 1, ...v, status:"Pending"});
+  save(); render();
+});
+render();
+</script>
+
+</body></html>
